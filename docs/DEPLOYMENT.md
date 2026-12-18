@@ -48,10 +48,10 @@ Limits below were read from third-party summaries and Neon's FAQ in December 202
    | `Google__ClientId` | from part C |
    | `Google__ClientSecret` | from part C |
 
-   This copies a new signing key to your clipboard; paste it into the value box. Make it on your own computer, never with a website or chat, and not with Render's **Generate** button.
+   This copies a new signing key, as one line, to your clipboard; paste it into the value box. Make it on your own computer, never with a website or chat, and not with Render's **Generate** button.
 
    ```powershell
-   node -e "process.stdout.write(require('crypto').generateKeyPairSync('ec',{namedCurve:'P-256'}).privateKey.export({type:'pkcs8',format:'pem'}))" | Set-Clipboard
+   node -e "process.stdout.write(require('crypto').generateKeyPairSync('ec',{namedCurve:'P-256'}).privateKey.export({type:'pkcs8',format:'der'}).toString('base64'))" | Set-Clipboard
    ```
 
 5. Set **Health Check Path** to `/health` and deploy.

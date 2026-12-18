@@ -32,14 +32,48 @@ public sealed class JwtKeys : IAccessTokens, IDisposable
         _clock = clock;
         if (!string.IsNullOrWhiteSpace(options.PrivateKeyPem))
         {
-            // Some hosts take only one line, with \n written out.
-            _ecdsa.ImportFromPem(options.PrivateKeyPem.Replace("\\n", "\n"));
+            Load(options.PrivateKeyPem);
         }
 
         Key = new ECDsaSecurityKey(_ecdsa);
     }
 
     public ECDsaSecurityKey Key { get; }
+
+    /// <summary>
+    /// Takes a PEM file's text, or the key alone as one line of base64 (PKCS #8), which survives
+    /// being pasted into a hosting service's form. The error never repeats any of the value.
+    /// </summary>
+    private void Load(string value)
+    {
+        // Some hosts take only one line, with \n written out; quotes often come along by mistake.
+        var text = value.Trim().Trim('"', '\'').Replace("\\n", "\n").Trim();
+        var pem = text.Contains("-----BEGIN", StringComparison.Ordinal);
+        try
+        {
+            if (pem)
+            {
+                _ecdsa.ImportFromPem(text);
+            }
+            else
+            {
+                _ecdsa.ImportPkcs8PrivateKey(Convert.FromBase64String(text), out _);
+            }
+
+            // A public key imports too, and would only fail at the first sign-in.
+            _ecdsa.ExportParameters(true);
+            if (_ecdsa.KeySize != 256)
+            {
+                throw new CryptographicException("Not a P-256 key.");
+            }
+        }
+        catch (Exception error) when (error is ArgumentException or FormatException or CryptographicException)
+        {
+            throw new InvalidOperationException(
+                $"Jwt:PrivateKeyPem is not a usable ECDSA P-256 private key. The value has {text.Length} characters "
+                + $"and {(pem ? "a" : "no")} BEGIN line. See docs/DEPLOYMENT.md.");
+        }
+    }
 
     public (string Token, DateTimeOffset ExpiresAt) Issue(AppUser user, Guid sessionId)
     {

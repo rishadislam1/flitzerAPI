@@ -109,6 +109,9 @@ builder.Services.AddOpenApi("v1", options => options.AddDocumentTransformer((doc
 
 var app = builder.Build();
 
+// Loaded now, so that a bad key stops the server with its reason instead of failing requests.
+app.Services.GetRequiredService<JwtKeys>();
+
 if (string.IsNullOrWhiteSpace(app.Services.GetRequiredService<JwtOptions>().PrivateKeyPem))
 {
     if (!app.Environment.IsDevelopment())
