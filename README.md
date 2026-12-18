@@ -97,6 +97,20 @@ dotnet test Flitzer.slnx
 
 After a deliberate change to the API, set `UPDATE_OPENAPI=1`, run the tests and commit `docs/openapi.v1.json`.
 
+## Synchronization
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/workspaces/{id}/sync?since=` | Changes after a position, in order |
+| `POST /api/v1/workspaces/{id}/sync` | Push changes, each with the version it was based on |
+| `GET /api/v1/workspaces/{id}/items/{itemId}/versions` | Up to 50 earlier versions |
+| `GET /api/v1/workspaces/{id}/activity` | Who did what (any member) |
+| `/hubs/workspaces` (SignalR) | `changed(workspaceId)` to current members |
+
+A push never overwrites newer work: it answers `conflict` with the current item. Collections, folders and requests need the collection permission, environments the environment permission; outsiders get 404. The desktop app removes secrets before upload; the server stores content as sent.
+
+Behind a proxy, allow WebSocket upgrades for `/hubs`. Change notices reach clients of one server instance only; running several needs a SignalR backplane.
+
 ## Design documents
 
 - [System architecture](https://github.com/rishadislam1/flitzer/blob/main/docs/SYSTEM_ARCHITECTURE.md)
