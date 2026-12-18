@@ -26,6 +26,9 @@ public class Workspace
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }
+
+    /// <summary>Counts changes to shared items. Only raised while the workspace row is locked.</summary>
+    public long ChangeSeq { get; set; }
 }
 
 /// <summary>One of the five places in a workspace: held by a member or by an invitation.</summary>
@@ -61,28 +64,57 @@ public class Invitation
     public bool IsPending(DateTimeOffset now) => AcceptedAt is null && RevokedAt is null && ExpiresAt > now;
 }
 
-public abstract class SharedItem
+public enum SyncKind
 {
-    public Guid Id { get; set; } = Guid.CreateVersion7();
+    Collection,
+    Folder,
+    Request,
+    Environment,
+}
+
+/// <summary>
+/// One shared thing: a collection, folder, request or environment. Ids are chosen by the client
+/// that made it and are unique within the workspace.
+/// </summary>
+public class SyncItem
+{
     public Guid WorkspaceId { get; set; }
+    public Guid Id { get; set; }
+    public SyncKind Kind { get; set; }
+    public Guid? ParentId { get; set; }
     public required string Name { get; set; }
-    public string Description { get; set; } = "";
+    public int Position { get; set; }
 
-    /// <summary>Goes up with every change, so an edit of an old copy is refused.</summary>
-    public int Version { get; set; } = 1;
+    /// <summary>JSON as the client wrote it. Clients remove secret values before sending.</summary>
+    public string Content { get; set; } = "{}";
 
+    /// <summary>Goes up with every change, so an edit of an old copy is noticed.</summary>
+    public int Version { get; set; }
+
+    /// <summary>The workspace's change number at the last change: what "since" is compared with.</summary>
+    public long Seq { get; set; }
+
+    public bool Deleted { get; set; }
     public Guid CreatedBy { get; set; }
     public Guid UpdatedBy { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
-    public DateTimeOffset? DeletedAt { get; set; }
 }
 
-/// <summary>What a shared collection is called. Its requests arrive with synchronization.</summary>
-public class SharedCollection : SharedItem;
-
-/// <summary>What a shared environment is called. No variables, so no secrets, are stored.</summary>
-public class SharedEnvironment : SharedItem;
+/// <summary>An item as it was after one change: the version history and the activity feed.</summary>
+public class ItemRevision
+{
+    public Guid WorkspaceId { get; set; }
+    public Guid ItemId { get; set; }
+    public int Version { get; set; }
+    public SyncKind Kind { get; set; }
+    public Guid? ParentId { get; set; }
+    public required string Name { get; set; }
+    public string Content { get; set; } = "{}";
+    public bool Deleted { get; set; }
+    public Guid ChangedBy { get; set; }
+    public DateTimeOffset At { get; set; }
+}
 
 /// <summary>One sign-in of one device. Its refresh tokens form a chain.</summary>
 public class Session
