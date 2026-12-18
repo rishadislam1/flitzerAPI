@@ -1,9 +1,11 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Flitzer.Api;
 using Flitzer.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Formatters;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -109,6 +111,23 @@ if (string.IsNullOrWhiteSpace(app.Services.GetRequiredService<JwtOptions>().Priv
     }
 
     app.Logger.LogWarning("No Jwt:PrivateKeyPem set: using a key that lasts until the server stops.");
+}
+
+// Behind a reverse proxy, rate limits must see the caller's address, not the proxy's. Only
+// the proxies listed are believed.
+var proxies = app.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [];
+if (proxies.Length > 0)
+{
+    var forwarded = new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    };
+    foreach (var proxy in proxies)
+    {
+        forwarded.KnownProxies.Add(IPAddress.Parse(proxy));
+    }
+
+    app.UseForwardedHeaders(forwarded);
 }
 
 app.UseExceptionHandler();

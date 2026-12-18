@@ -65,6 +65,8 @@ If the certificate is rejected, run `dotnet dev-certs https --trust` once.
 |---|---|---|
 | `ConnectionStrings:Flitzer` | none | Required |
 | `Jwt:PrivateKeyPem` | none | ECDSA P-256 private key that signs access tokens. Required outside development; in development a temporary key is made, so a restart signs everyone out |
+| `Google:ClientId`, `Google:ClientSecret` | none | Turns on Sign in with Google. See below |
+| `ReverseProxy:KnownProxies` | none | Addresses of reverse proxies whose `X-Forwarded-For` is believed. Set it behind a proxy, or rate limits count everyone as one address |
 | `Jwt:AccessTokenLifetime` | 15 minutes | |
 | `Auth:RefreshTokenLifetime` | 30 days | |
 | `RateLimits:AuthPerMinute` | 10 | Per address: registration, sign-in, token refresh, password change |
@@ -74,6 +76,18 @@ If the certificate is rejected, run `dotnet dev-certs https --trust` once.
 Make a signing key with `openssl ecparam -name prime256v1 -genkey -noout` (Git for Windows ships `openssl`) and keep it in user secrets, environment variables or a secret store. Never commit it.
 
 Behind a reverse proxy, configure forwarded headers first, or every caller shares one rate limit.
+
+## Sign in with Google
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), configure the consent screen, then create an OAuth client ID of type **Desktop app**.
+2. Give the server its id and secret, never in a committed file:
+
+```
+dotnet user-secrets set "Google:ClientId" "YOUR_ID.apps.googleusercontent.com" --project src/Flitzer.Api
+dotnet user-secrets set "Google:ClientSecret" "YOUR_SECRET" --project src/Flitzer.Api
+```
+
+The desktop app asks the server for the client id, opens the system browser with PKCE and a loopback address, and hands the code to the server, which exchanges it and checks the identity token. An existing password account is not taken over by its email address: its owner signs in and connects Google.
 
 ## Using the API
 
