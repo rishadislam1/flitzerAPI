@@ -4,6 +4,7 @@ using Flitzer.Api;
 using Flitzer.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc.Formatters;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -17,7 +18,12 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ProblemHandling>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealth>("database");
 
-builder.Services.AddControllers().AddJsonOptions(json =>
+builder.Services.AddControllers(mvc =>
+{
+    // JSON only, so the contract does not offer plain text.
+    mvc.OutputFormatters.RemoveType<StringOutputFormatter>();
+    mvc.OutputFormatters.OfType<SystemTextJsonOutputFormatter>().First().SupportedMediaTypes.Remove("text/json");
+}).AddJsonOptions(json =>
 {
     // A misspelled field is refused rather than silently ignored.
     json.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
