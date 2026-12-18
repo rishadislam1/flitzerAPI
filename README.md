@@ -1,6 +1,6 @@
-# APIForge API (`flitzerAPI`)
+# Flitzer API (`flitzerAPI`)
 
-Optional cloud backend for [APIForge](https://github.com/rishadislam1/flitzer): accounts, team workspaces (maximum 5 members), sync, real-time collaboration and monitoring. The desktop client never needs it to send requests.
+Optional cloud backend for [Flitzer](https://github.com/rishadislam1/flitzer): accounts, team workspaces (maximum 5 members), sync, real-time collaboration and monitoring. The desktop client never needs it to send requests.
 
 > **Status: not started.** The code is the ASP.NET Core Web API starter with its weather forecast sample.
 
