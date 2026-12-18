@@ -17,8 +17,11 @@ public class AuthService(
     IAccessTokens accessTokens,
     Audit audit,
     AuthOptions options,
-    TimeProvider clock)
+    TimeProvider clock,
+    IGoogleIdentity google)
 {
+    private const string Google = "Google";
+
     // Checked when an address is unknown, so that takes about as long as a wrong password.
     private static readonly AppUser Nobody = new() { DisplayName = "" };
     private static string? _nobodyHash;
@@ -69,11 +72,82 @@ public class AuthService(
         }
 
         await users.ResetAccessFailedCountAsync(user);
+        return await StartSessionAsync(user, request.DeviceName, ct);
+    }
+
+    public ProvidersResponse Providers() =>
+        new(google.ClientId is { } id ? new GoogleProvider(id) : null);
+
+    /// <summary>
+    /// Signs in with a Google account, creating the Flitzer account the first time. An existing
+    /// account is never taken over by its address alone: its owner connects Google while signed in.
+    /// </summary>
+    public async Task<TokenResponse> GoogleSignInAsync(GoogleSignInRequest request, CancellationToken ct)
+    {
+        var external = await google.ExchangeAsync(request, ct);
+        var user = await users.FindByLoginAsync(Google, external.Subject);
+        if (user is null)
+        {
+            if (await users.FindByEmailAsync(external.Email) is not null)
+            {
+                throw new ConflictException("password_required",
+                    "An account with this email address already exists. Sign in with your password, then connect Google.");
+            }
+
+            user = new AppUser
+            {
+                Id = Guid.CreateVersion7(),
+                UserName = external.Email,
+                Email = external.Email,
+                EmailConfirmed = true,
+                DisplayName = external.Name,
+                CreatedAt = clock.GetUtcNow(),
+            };
+            await db.InTransactionAsync(async () =>
+            {
+                Check(await users.CreateAsync(user));
+                Check(await users.AddLoginAsync(user, new UserLoginInfo(Google, external.Subject, Google)));
+                audit.Add("user.registered", user.Id);
+                await db.SaveChangesAsync(ct);
+                return true;
+            }, ct);
+        }
+
+        if (await users.IsLockedOutAsync(user))
+        {
+            throw WrongCredentials();
+        }
+
+        return await StartSessionAsync(user, request.DeviceName, ct);
+    }
+
+    public async Task ConnectGoogleAsync(Guid userId, GoogleSignInRequest request, CancellationToken ct)
+    {
+        var external = await google.ExchangeAsync(request, ct);
+        var owner = await users.FindByLoginAsync(Google, external.Subject);
+        if (owner?.Id == userId)
+        {
+            return;
+        }
+
+        if (owner is not null)
+        {
+            throw new ConflictException("google_in_use", "That Google account is connected to another account.");
+        }
+
+        var user = await UserAsync(userId);
+        Check(await users.AddLoginAsync(user, new UserLoginInfo(Google, external.Subject, Google)));
+        audit.Add("user.google_connected", userId);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task<TokenResponse> StartSessionAsync(AppUser user, string? deviceName, CancellationToken ct)
+    {
         var now = clock.GetUtcNow();
         var session = new Session
         {
             UserId = user.Id,
-            DeviceName = request.DeviceName?.Trim() ?? "",
+            DeviceName = deviceName?.Trim() ?? "",
             CreatedAt = now,
             LastUsedAt = now,
         };

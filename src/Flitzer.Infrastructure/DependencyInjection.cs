@@ -42,6 +42,11 @@ public static class DependencyInjection
         services.AddSingleton<JwtKeys>();
         services.AddSingleton<IAccessTokens>(provider => provider.GetRequiredService<JwtKeys>());
 
+        services.AddKeyedSingleton("google", (_, _) => new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
+        services.AddSingleton<IGoogleIdentity>(provider => new GoogleIdentity(
+            provider.GetRequiredService<IConfiguration>().GetSection("Google").Get<GoogleOptions>() ?? new GoogleOptions(),
+            provider.GetRequiredKeyedService<HttpClient>("google")));
+
         services.AddScoped<Audit>();
         services.AddScoped<AuthService>();
         services.AddScoped<OrganizationService>();

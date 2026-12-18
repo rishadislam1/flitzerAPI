@@ -19,6 +19,22 @@ public class AuthController(AuthService auth) : ApiController
     [HttpPost("refresh"), AllowAnonymous, EnableRateLimiting(RateLimits.Auth)]
     public Task<TokenResponse> Refresh(RefreshRequest request, CancellationToken ct) => auth.RefreshAsync(request, ct);
 
+    [HttpGet("providers"), AllowAnonymous]
+    public ProvidersResponse Providers() => auth.Providers();
+
+    [HttpPost("google"), AllowAnonymous, EnableRateLimiting(RateLimits.Auth)]
+    public Task<TokenResponse> Google(GoogleSignInRequest request, CancellationToken ct) =>
+        auth.GoogleSignInAsync(request, ct);
+
+    /// <summary>Lets the signed-in account also be opened with Google.</summary>
+    [HttpPost("google/link"), EnableRateLimiting(RateLimits.Auth)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ConnectGoogle(GoogleSignInRequest request, CancellationToken ct)
+    {
+        await auth.ConnectGoogleAsync(UserId, request, ct);
+        return NoContent();
+    }
+
     /// <summary>Ends the session the access token belongs to.</summary>
     [HttpPost("logout")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
