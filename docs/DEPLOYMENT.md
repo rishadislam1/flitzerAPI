@@ -6,10 +6,10 @@ Commands are for PowerShell, run in the `flitzerAPI` folder.
 
 1. Start Docker Desktop and wait until it says it is running.
 2. Copy the settings file: `Copy-Item .env.example .env`
-3. Make a signing key, as one line:
+3. Make a signing key, as one line, copied to the clipboard (needs Node.js):
 
    ```powershell
-   (& "C:\Program Files\Git\usr\bin\openssl.exe" ecparam -name prime256v1 -genkey -noout) -join '\n'
+   node -e "process.stdout.write(require('crypto').generateKeyPairSync('ec',{namedCurve:'P-256'}).privateKey.export({type:'pkcs8',format:'pem'}).trim().replace(/\n/g,'\\n'))" | Set-Clipboard
    ```
 
 4. In `.env`, paste it after `JWT_PRIVATE_KEY=` and set `POSTGRES_PASSWORD` to a long password of letters and digits.
@@ -42,11 +42,17 @@ Limits below were read from third-party summaries and Neon's FAQ in December 202
    | Name | Value |
    |---|---|
    | `ConnectionStrings__Flitzer` | the Neon connection string |
-   | `Jwt__PrivateKeyPem` | a new signing key (the command in A.3; do not reuse your local one) |
+   | `Jwt__PrivateKeyPem` | a new signing key from the command below |
    | `Database__MigrateOnStartup` | `true` |
    | `ReverseProxy__Hops` | `1` |
    | `Google__ClientId` | from part C |
    | `Google__ClientSecret` | from part C |
+
+   This copies a new signing key to your clipboard; paste it into the value box. Make it on your own computer, never with a website or chat, and not with Render's **Generate** button.
+
+   ```powershell
+   node -e "process.stdout.write(require('crypto').generateKeyPairSync('ec',{namedCurve:'P-256'}).privateKey.export({type:'pkcs8',format:'pem'}))" | Set-Clipboard
+   ```
 
 5. Set **Health Check Path** to `/health` and deploy.
 6. When it is live, open `https://YOUR-NAME.onrender.com/health`. It should say `Healthy`.
