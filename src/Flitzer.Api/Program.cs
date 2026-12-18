@@ -16,6 +16,7 @@ builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 
 builder.Services.AddFlitzer();
 builder.Services.AddFlitzerRateLimits();
 builder.Services.AddSignalR();
+builder.Services.AddHostedService<Scheduler>();
 builder.Services.AddSingleton<IUserIdProvider, SubjectUserId>();
 builder.Services.AddScoped<WorkspaceNotifier>();
 builder.Services.AddScoped<NotifyMembers>();

@@ -111,6 +111,44 @@ A push never overwrites newer work: it answers `conflict` with the current item.
 
 Behind a proxy, allow WebSocket upgrades for `/hubs`. Change notices reach clients of one server instance only; running several needs a SignalR backplane.
 
+## Monitoring
+
+Members of a workspace see its monitors; owners and editors create, change, pause, run and delete them. A monitor checks one request, or runs a shared collection or folder with its tests, every few minutes.
+
+| Endpoint (under `/api/v1/workspaces/{id}/monitors`) | Purpose |
+|---|---|
+| `GET`, `POST`, `GET/PUT/DELETE {monitorId}` | Manage monitors |
+| `POST {monitorId}/pause`, `.../resume`, `.../runs` | Pause, resume, run now |
+| `GET {monitorId}/runs`, `.../runs/{runId}` | History, and one run's report and logs |
+| `GET {monitorId}/stats?days=`, `.../alerts` | Uptime and response times; alert emails |
+| `GET /api/v1/monitoring/limits` | What this server allows and has set up |
+
+This server never calls the monitored API. Due runs are queued in PostgreSQL by a background service; a separate **worker** (`apps/runner` in the desktop repository, the same engine as the app) takes them over `/internal/runner` with a key, and reports back. A monitor goes down after its set number of consecutive failures; the chosen members are emailed then and when it recovers. A run no worker takes is recorded as an error and does not count against the API.
+
+## Deploying monitoring
+
+1. Apply the `Monitoring` migration: `dotnet ef database update` as above.
+2. Set the configuration below from a secret store or environment variables (`__` separates levels).
+3. Run at least one worker: build `apps/runner/Dockerfile` from the desktop repository, or `npm run build -w @flitzer/cloud-runner` and `node apps/runner/dist/main.js`.
+
+| Setting | Meaning |
+|---|---|
+| `Monitoring__RunnerKey` | 32 or more random characters, also given to workers. Without it no worker can connect |
+| `Monitoring__SecretKeys__v1`, `Monitoring__SecretKeyVersion=v1` | 32 random bytes in base64 (`openssl rand -base64 32`), for monitor secrets. Keep old versions to read old values; losing a key loses the secrets |
+| `Email__Host`, `Email__Port` (587), `Email__Username`, `Email__Password`, `Email__From` | SMTP for alerts. Without it alerts are only recorded |
+| `Monitoring__MinIntervalMinutes` (5), `MaxMonitorsPerWorkspace` (25), `MaxRequestsPerRun` (100) | Limits, shown to users |
+| `Monitoring__RequestTimeoutSeconds` (30), `RunTimeoutSeconds` (300), `MaxResponseBytes` (5 MB) | Limits on one run |
+| `Monitoring__RetentionDays` (30), `MaxRunsPerMonitor` (10000), `AlertRepeatMinutes` (15) | History and alert spacing |
+
+Worker: `FLITZER_API_URL`, `FLITZER_RUNNER_KEY`, `RUNNER_CONCURRENCY` (4), `RUNNER_POLL_MS` (5000), `RUNNER_BLOCKED_PORTS`, `RUNNER_ALLOW_RANGES`. The address must be `https` unless local; `RUNNER_ALLOW_HTTP=true` permits http on a private network.
+
+Network requirements:
+
+- The reverse proxy must not expose `/internal/` to the internet; only workers need it.
+- The worker refuses private, loopback, link-local and metadata addresses after name resolution, on every redirect. **Also** restrict it at the network: allow outbound internet and the API only, no database, no internal subnets, and require IMDSv2 or disable the metadata service on its host.
+- `RUNNER_ALLOW_RANGES` opens private ranges to **every** monitor of **every** workspace. Leave it empty on a shared server. Metadata addresses stay closed regardless.
+- Run the worker as its own container or machine, without the API's configuration.
+
 ## Design documents
 
 - [System architecture](https://github.com/rishadislam1/flitzer/blob/main/docs/SYSTEM_ARCHITECTURE.md)

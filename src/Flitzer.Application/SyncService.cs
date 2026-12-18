@@ -246,7 +246,7 @@ public class SyncService(IAppDb db, WorkspaceAccess access, TimeProvider clock)
             from e in db.AuditEvents
             join u in db.Users on e.UserId equals (Guid?)u.Id
             where e.WorkspaceId == workspaceId && e.At < until
-                && (e.Action.StartsWith("member.") || e.Action.StartsWith("workspace.") || e.Action == "invitation.accepted")
+                && (e.Action.StartsWith("member.") || e.Action.StartsWith("monitor.") || e.Action.StartsWith("workspace.") || e.Action == "invitation.accepted")
             orderby e.At descending
             select new { e.At, e.Action, e.UserId, u.DisplayName })
             .Take(Audit.PageSize)

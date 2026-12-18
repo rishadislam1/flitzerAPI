@@ -50,6 +50,22 @@ public static class DependencyInjection
         services.AddScoped<MemberService>();
         services.AddScoped<SyncService>();
         services.AddScoped<SharedItemService>();
+
+        services.AddSingleton(provider =>
+        {
+            var options = provider.GetRequiredService<IConfiguration>().GetSection("Monitoring")
+                .Get<MonitorOptions>() ?? new MonitorOptions();
+            return options.RunnerKey is { Length: > 0 and < 32 }
+                ? throw new InvalidOperationException("Monitoring:RunnerKey must be at least 32 characters.")
+                : options;
+        });
+        services.AddSingleton(provider =>
+            provider.GetRequiredService<IConfiguration>().GetSection("Email").Get<EmailOptions>() ?? new EmailOptions());
+        services.AddSingleton<ISecretBox, SecretBox>();
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddSingleton<WorkerPresence>();
+        services.AddScoped<MonitorService>();
+        services.AddScoped<RunQueue>();
         return services;
     }
 }
