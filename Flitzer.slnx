@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Flitzer.Api/Flitzer.Api.csproj" />
+    <Project Path="src/Flitzer.Application/Flitzer.Application.csproj" />
+    <Project Path="src/Flitzer.Domain/Flitzer.Domain.csproj" />
+    <Project Path="src/Flitzer.Infrastructure/Flitzer.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Flitzer.IntegrationTests/Flitzer.IntegrationTests.csproj" />
+    <Project Path="tests/Flitzer.Tests/Flitzer.Tests.csproj" />
+  </Folder>
+</Solution>

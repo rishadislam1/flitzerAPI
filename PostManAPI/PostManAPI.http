@@ -1,6 +1,0 @@
-@PostManAPI_HostAddress = http://localhost:5002
-
-GET {{PostManAPI_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###

@@ -1,0 +1,150 @@
+using Flitzer.Application;
+using Flitzer.Domain;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Flitzer.Infrastructure;
+
+public class AppDbContext(DbContextOptions<AppDbContext> options)
+    : IdentityUserContext<AppUser, Guid>(options), IAppDb
+{
+    public DbSet<Organization> Organizations => Set<Organization>();
+    public DbSet<Workspace> Workspaces => Set<Workspace>();
+    public DbSet<WorkspaceSeat> Seats => Set<WorkspaceSeat>();
+    public DbSet<Invitation> Invitations => Set<Invitation>();
+    public DbSet<SharedCollection> Collections => Set<SharedCollection>();
+    public DbSet<SharedEnvironment> Environments => Set<SharedEnvironment>();
+    public DbSet<Session> Sessions => Set<Session>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+
+    public async Task<T> InTransactionAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken)
+    {
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        var result = await work();
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    public Task LockWorkspaceAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        Database.ExecuteSqlAsync($"SELECT 1 FROM workspaces WHERE id = {workspaceId} FOR UPDATE", cancellationToken);
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+
+        builder.Entity<AppUser>(user =>
+        {
+            user.ToTable("users");
+            user.Property(u => u.DisplayName).HasMaxLength(Limits.Name);
+            // One account per address, even when two registrations arrive together.
+            user.HasIndex(u => u.NormalizedEmail).HasDatabaseName("EmailIndex").IsUnique();
+        });
+        builder.Entity<IdentityUserClaim<Guid>>().ToTable("user_claims");
+        builder.Entity<IdentityUserLogin<Guid>>().ToTable("user_logins");
+        builder.Entity<IdentityUserToken<Guid>>().ToTable("user_tokens");
+
+        builder.Entity<Organization>(organization =>
+        {
+            organization.ToTable("organizations");
+            organization.Property(o => o.Name).HasMaxLength(Limits.Name);
+            organization.HasOne<AppUser>().WithMany().HasForeignKey(o => o.OwnerId);
+        });
+
+        builder.Entity<Workspace>(workspace =>
+        {
+            workspace.ToTable("workspaces", t =>
+                t.HasCheckConstraint("ck_workspaces_invitation_days", "invitation_days BETWEEN 1 AND 30"));
+            workspace.Property(w => w.Name).HasMaxLength(Limits.Name);
+            workspace.Property(w => w.Description).HasMaxLength(Limits.Description);
+            // A deleted workspace keeps its row, so removing its organization must not remove it.
+            workspace.HasOne<Organization>().WithMany().HasForeignKey(w => w.OrganizationId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<WorkspaceSeat>(seat =>
+        {
+            // These constraints are the member limit: there are only five primary keys per workspace.
+            seat.ToTable("workspace_seats", t =>
+            {
+                t.HasCheckConstraint("ck_seats_number", $"seat_no BETWEEN 1 AND {Flitzer.Domain.Seats.Limit}");
+                t.HasCheckConstraint("ck_seats_holder", "(user_id IS NULL) <> (invitation_id IS NULL)");
+                t.HasCheckConstraint("ck_seats_owner", "role <> 'Owner' OR user_id IS NOT NULL");
+            });
+            seat.HasKey(s => new { s.WorkspaceId, s.SeatNo });
+            seat.Property(s => s.SeatNo).ValueGeneratedNever();
+            seat.HasOne<Workspace>().WithMany().HasForeignKey(s => s.WorkspaceId);
+            seat.HasOne<AppUser>().WithMany().HasForeignKey(s => s.UserId);
+            seat.HasOne<Invitation>().WithMany().HasForeignKey(s => s.InvitationId);
+            seat.HasIndex(s => new { s.WorkspaceId, s.UserId }, "ux_seats_user")
+                .IsUnique().HasFilter("user_id IS NOT NULL");
+            seat.HasIndex(s => s.WorkspaceId, "ux_seats_owner").IsUnique().HasFilter("role = 'Owner'");
+        });
+
+        builder.Entity<Invitation>(invitation =>
+        {
+            invitation.ToTable("invitations");
+            invitation.Property(i => i.Email).HasMaxLength(Limits.Email);
+            invitation.Property(i => i.TokenHash).HasMaxLength(64);
+            invitation.HasIndex(i => i.TokenHash).IsUnique();
+            invitation.HasIndex(i => new { i.WorkspaceId, i.Email })
+                .IsUnique().HasFilter("accepted_at IS NULL AND revoked_at IS NULL");
+            invitation.HasOne<Workspace>().WithMany().HasForeignKey(i => i.WorkspaceId);
+            invitation.HasOne<AppUser>().WithMany().HasForeignKey(i => i.InvitedBy);
+        });
+
+        Shared(builder.Entity<SharedCollection>(), "shared_collections");
+        Shared(builder.Entity<SharedEnvironment>(), "shared_environments");
+
+        builder.Entity<Session>(session =>
+        {
+            session.ToTable("sessions");
+            session.Property(s => s.DeviceName).HasMaxLength(Limits.Name);
+            session.HasOne<AppUser>().WithMany().HasForeignKey(s => s.UserId);
+        });
+
+        builder.Entity<RefreshToken>(token =>
+        {
+            token.ToTable("refresh_tokens");
+            token.Property(t => t.TokenHash).HasMaxLength(64);
+            token.HasIndex(t => t.TokenHash).IsUnique();
+            token.HasOne<Session>().WithMany().HasForeignKey(t => t.SessionId);
+        });
+
+        builder.Entity<AuditEvent>(audit =>
+        {
+            audit.ToTable("audit_events");
+            audit.Property(a => a.Action).HasMaxLength(100);
+            audit.HasIndex(a => new { a.WorkspaceId, a.Id });
+            audit.HasIndex(a => new { a.UserId, a.Id });
+        });
+
+        UseSnakeCase(builder);
+    }
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configuration) =>
+        configuration.Properties<WorkspaceRole>().HaveConversion<string>().HaveMaxLength(16);
+
+    private static void Shared<T>(EntityTypeBuilder<T> entity, string table)
+        where T : SharedItem
+    {
+        entity.ToTable(table);
+        entity.Property(i => i.Name).HasMaxLength(Limits.Name);
+        entity.Property(i => i.Description).HasMaxLength(Limits.Description);
+        entity.Property(i => i.Version).IsConcurrencyToken();
+        entity.HasOne<Workspace>().WithMany().HasForeignKey(i => i.WorkspaceId);
+        entity.HasIndex(i => i.WorkspaceId);
+    }
+
+    /// <summary>Column names as PostgreSQL expects them, so hand-written SQL needs no quoting.</summary>
+    private static void UseSnakeCase(ModelBuilder builder)
+    {
+        foreach (var property in builder.Model.GetEntityTypes().SelectMany(e => e.GetProperties()))
+        {
+            property.SetColumnName(string.Concat(property.Name.Select((c, i) =>
+                char.IsUpper(c) && i > 0 ? "_" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString())));
+        }
+    }
+}
