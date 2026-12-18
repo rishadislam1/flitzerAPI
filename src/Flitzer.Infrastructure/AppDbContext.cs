@@ -3,7 +3,6 @@ using Flitzer.Domain;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Flitzer.Infrastructure;
 
@@ -14,8 +13,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Workspace> Workspaces => Set<Workspace>();
     public DbSet<WorkspaceSeat> Seats => Set<WorkspaceSeat>();
     public DbSet<Invitation> Invitations => Set<Invitation>();
-    public DbSet<SharedCollection> Collections => Set<SharedCollection>();
-    public DbSet<SharedEnvironment> Environments => Set<SharedEnvironment>();
+    public DbSet<SyncItem> Items => Set<SyncItem>();
+    public DbSet<ItemRevision> Revisions => Set<ItemRevision>();
     public DbSet<Session> Sessions => Set<Session>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
@@ -95,8 +94,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             invitation.HasOne<AppUser>().WithMany().HasForeignKey(i => i.InvitedBy);
         });
 
-        Shared(builder.Entity<SharedCollection>(), "shared_collections");
-        Shared(builder.Entity<SharedEnvironment>(), "shared_environments");
+        builder.Entity<SyncItem>(item =>
+        {
+            item.ToTable("sync_items");
+            item.HasKey(i => new { i.WorkspaceId, i.Id });
+            item.Property(i => i.Id).ValueGeneratedNever();
+            item.Property(i => i.Name).HasMaxLength(Limits.ItemName);
+            item.Property(i => i.Version).IsConcurrencyToken();
+            item.HasIndex(i => new { i.WorkspaceId, i.Seq });
+            item.HasOne<Workspace>().WithMany().HasForeignKey(i => i.WorkspaceId);
+        });
+
+        builder.Entity<ItemRevision>(revision =>
+        {
+            revision.ToTable("item_revisions");
+            revision.HasKey(r => new { r.WorkspaceId, r.ItemId, r.Version });
+            revision.Property(r => r.Version).ValueGeneratedNever();
+            revision.Property(r => r.Name).HasMaxLength(Limits.ItemName);
+            revision.HasIndex(r => new { r.WorkspaceId, r.At });
+            revision.HasOne<Workspace>().WithMany().HasForeignKey(r => r.WorkspaceId);
+        });
 
         builder.Entity<Session>(session =>
         {
@@ -124,18 +141,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         UseSnakeCase(builder);
     }
 
-    protected override void ConfigureConventions(ModelConfigurationBuilder configuration) =>
-        configuration.Properties<WorkspaceRole>().HaveConversion<string>().HaveMaxLength(16);
-
-    private static void Shared<T>(EntityTypeBuilder<T> entity, string table)
-        where T : SharedItem
+    protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
     {
-        entity.ToTable(table);
-        entity.Property(i => i.Name).HasMaxLength(Limits.Name);
-        entity.Property(i => i.Description).HasMaxLength(Limits.Description);
-        entity.Property(i => i.Version).IsConcurrencyToken();
-        entity.HasOne<Workspace>().WithMany().HasForeignKey(i => i.WorkspaceId);
-        entity.HasIndex(i => i.WorkspaceId);
+        configuration.Properties<WorkspaceRole>().HaveConversion<string>().HaveMaxLength(16);
+        configuration.Properties<SyncKind>().HaveConversion<string>().HaveMaxLength(16);
     }
 
     /// <summary>Column names as PostgreSQL expects them, so hand-written SQL needs no quoting.</summary>

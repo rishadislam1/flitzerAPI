@@ -14,6 +14,9 @@ public static class Limits
     public const int Email = 254;
     public const int Password = 128;
     public const int Token = 200;
+    public const int ItemName = 200;
+    public const int ItemContent = 1_000_000;
+    public const int Changes = 100;
 }
 
 public record RegisterRequest(
@@ -113,3 +116,61 @@ public record SharedItemResponse(
     DateTimeOffset UpdatedAt);
 
 public record AuditEventResponse(Guid Id, string Action, Guid? UserId, Guid? SubjectId, DateTimeOffset At);
+
+public record SyncItemResponse(
+    Guid Id,
+    SyncKind Kind,
+    Guid? ParentId,
+    string Name,
+    int Position,
+    string Content,
+    int Version,
+    bool Deleted,
+    Guid UpdatedBy,
+    DateTimeOffset UpdatedAt);
+
+/// <summary>Everything changed after "since". Ask again from the cursor while there is more.</summary>
+public record PullResponse(long Cursor, bool HasMore, IReadOnlyList<SyncItemResponse> Items);
+
+/// <summary>One item as the device has it now. BaseVersion is the version it started from, 0 if new.</summary>
+public record ItemChange(
+    [Required] Guid? Id,
+    [Required] SyncKind? Kind,
+    [Required] int? BaseVersion,
+    Guid? ParentId,
+    [Required, StringLength(Limits.ItemName)] string Name,
+    [Required, Range(0, 100_000)] int? Position,
+    [Required, StringLength(Limits.ItemContent)] string Content,
+    bool Deleted = false);
+
+public record PushRequest([Required, MaxLength(Limits.Changes)] IReadOnlyList<ItemChange> Changes);
+
+public enum ChangeStatus
+{
+    Applied,
+    Conflict,
+    Rejected,
+}
+
+/// <summary>Current is the server's item after an applied change, or the one in the way of a conflict.</summary>
+public record ChangeResult(Guid Id, ChangeStatus Status, string? Code, SyncItemResponse? Current);
+
+public record PushResponse(IReadOnlyList<ChangeResult> Results);
+
+public record VersionResponse(
+    int Version,
+    string Name,
+    Guid? ParentId,
+    string Content,
+    bool Deleted,
+    Guid ChangedBy,
+    string ChangedByName,
+    DateTimeOffset At);
+
+public record ActivityResponse(
+    DateTimeOffset At,
+    string Action,
+    Guid? UserId,
+    string UserName,
+    Guid? ItemId,
+    string? ItemName);

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace Flitzer.Api.Controllers;
 
 [Route("api/v1/workspaces")]
+[ServiceFilter<NotifyMembers>]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
 public class WorkspacesController(
     WorkspaceService workspaces,

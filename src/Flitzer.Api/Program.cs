@@ -5,6 +5,7 @@ using Flitzer.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Formatters;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -14,6 +15,10 @@ var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 1024 * 1024);
 builder.Services.AddFlitzer();
 builder.Services.AddFlitzerRateLimits();
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<IUserIdProvider, SubjectUserId>();
+builder.Services.AddScoped<WorkspaceNotifier>();
+builder.Services.AddScoped<NotifyMembers>();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ProblemHandling>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealth>("database");
@@ -125,6 +130,8 @@ if (app.Environment.IsDevelopment())
 
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapControllers();
+// A connection closes when its access token runs out, and reconnects with a new one.
+app.MapHub<WorkspaceHub>("/hubs/workspaces", hub => hub.CloseOnAuthenticationExpiration = true);
 
 app.Run();
 

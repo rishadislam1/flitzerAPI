@@ -48,6 +48,7 @@ public static class DependencyInjection
         services.AddScoped<WorkspaceAccess>();
         services.AddScoped<WorkspaceService>();
         services.AddScoped<MemberService>();
+        services.AddScoped<SyncService>();
         services.AddScoped<SharedItemService>();
         return services;
     }

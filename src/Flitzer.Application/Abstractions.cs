@@ -10,8 +10,8 @@ public interface IAppDb
     DbSet<Workspace> Workspaces { get; }
     DbSet<WorkspaceSeat> Seats { get; }
     DbSet<Invitation> Invitations { get; }
-    DbSet<SharedCollection> Collections { get; }
-    DbSet<SharedEnvironment> Environments { get; }
+    DbSet<SyncItem> Items { get; }
+    DbSet<ItemRevision> Revisions { get; }
     DbSet<Session> Sessions { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<AuditEvent> AuditEvents { get; }
