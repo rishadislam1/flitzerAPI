@@ -1,0 +1,9 @@
+# Only what the build needs: nothing local, built or secret goes into the image.
+**
+!Directory.Build.props
+!src/**
+**/bin/
+**/obj/
+**/*.user
+**/appsettings.*.local.json
+**/.env

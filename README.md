@@ -38,7 +38,7 @@ Tell it where the database is. This is kept in user secrets, outside the reposit
 dotnet user-secrets set "ConnectionStrings:Flitzer" "Host=localhost;Database=flitzer;Username=flitzer;Password=YOUR_PASSWORD" --project src/Flitzer.Api
 ```
 
-Create the tables. The server never changes the database by itself:
+Create the tables. The server changes the database only if `Database:MigrateOnStartup` is set:
 
 ```powershell
 $env:ASPNETCORE_ENVIRONMENT = "Development"
@@ -59,6 +59,10 @@ dotnet run --project src/Flitzer.Api --launch-profile https
 
 If the certificate is rejected, run `dotnet dev-certs https --trust` once.
 
+## Docker and hosting
+
+`docker compose up --build` runs the server and PostgreSQL after you fill in `.env`. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) walks through that, free hosting and Google sign-in.
+
 ## Configuration
 
 | Setting | Default | Meaning |
@@ -67,6 +71,9 @@ If the certificate is rejected, run `dotnet dev-certs https --trust` once.
 | `Jwt:PrivateKeyPem` | none | ECDSA P-256 private key that signs access tokens. Required outside development; in development a temporary key is made, so a restart signs everyone out |
 | `Google:ClientId`, `Google:ClientSecret` | none | Turns on Sign in with Google. See below |
 | `ReverseProxy:KnownProxies` | none | Addresses of reverse proxies whose `X-Forwarded-For` is believed. Set it behind a proxy, or rate limits count everyone as one address |
+| `Database:MigrateOnStartup` | false | Creates and updates the tables when the server starts, for hosts where `dotnet ef` cannot be run |
+| `ReverseProxy:Hops` | 0 | Number of proxies in front, when their addresses are unknown and only they can reach the server |
+| `PORT` | none | Port to listen on, as hosting services set it |
 | `Jwt:AccessTokenLifetime` | 15 minutes | |
 | `Auth:RefreshTokenLifetime` | 30 days | |
 | `RateLimits:AuthPerMinute` | 10 | Per address: registration, sign-in, token refresh, password change |

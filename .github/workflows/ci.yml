@@ -29,3 +29,30 @@ jobs:
       - run: dotnet test Flitzer.slnx --configuration Release --no-build
         env:
           FLITZER_TEST_DB: Host=127.0.0.1;Username=postgres
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Made for this run only, the way docs/DEPLOYMENT.md describes it.
+      - name: Write .env
+        run: |
+          key=$(openssl ecparam -name prime256v1 -genkey -noout | awk '{printf "%s\\n", $0}')
+          printf 'POSTGRES_PASSWORD=ci%s\nJWT_PRIVATE_KEY=%s\n' "$RANDOM$RANDOM" "$key" > .env
+      - run: docker compose up --build -d
+      - name: The server is healthy, has its tables and takes a sign-up
+        run: |
+          curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/health
+          curl --fail --silent -H 'content-type: application/json' \
+            -d '{"email":"ci@example.test","password":"correct horse battery staple","displayName":"CI"}' \
+            http://127.0.0.1:8080/api/v1/auth/register
+      - name: The image listens where the host says
+        run: |
+          docker run -d --name hosted --network host -e PORT=10000 -e ConnectionStrings__Flitzer=Host=127.0.0.1 \
+            -e "Jwt__PrivateKeyPem=$(openssl ecparam -name prime256v1 -genkey -noout)" \
+            "$(docker compose images -q api)"
+          curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:10000/api/v1/auth/providers
+      - if: failure()
+        run: |
+          docker compose logs
+          docker logs hosted || true

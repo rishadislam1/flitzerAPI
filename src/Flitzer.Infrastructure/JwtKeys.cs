@@ -32,7 +32,8 @@ public sealed class JwtKeys : IAccessTokens, IDisposable
         _clock = clock;
         if (!string.IsNullOrWhiteSpace(options.PrivateKeyPem))
         {
-            _ecdsa.ImportFromPem(options.PrivateKeyPem);
+            // Some hosts take only one line, with \n written out.
+            _ecdsa.ImportFromPem(options.PrivateKeyPem.Replace("\\n", "\n"));
         }
 
         Key = new ECDsaSecurityKey(_ecdsa);

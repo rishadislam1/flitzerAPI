@@ -15,6 +15,12 @@ using Microsoft.OpenApi;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 1024 * 1024);
+// Hosting services say which port to listen on in PORT.
+if (builder.Configuration["PORT"] is { Length: > 0 } port)
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{int.Parse(port)}");
+}
+
 builder.Services.AddFlitzer();
 builder.Services.AddFlitzerRateLimits();
 builder.Services.AddSignalR();
@@ -113,15 +119,31 @@ if (string.IsNullOrWhiteSpace(app.Services.GetRequiredService<JwtOptions>().Priv
     app.Logger.LogWarning("No Jwt:PrivateKeyPem set: using a key that lasts until the server stops.");
 }
 
+// Off unless asked for: changing a database is the operator's decision.
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+}
+
 // Behind a reverse proxy, rate limits must see the caller's address, not the proxy's. Only
-// the proxies listed are believed.
+// the proxies listed are believed. A hosting service whose proxy addresses are unknown, and
+// which alone can reach the server, is described by the number of proxies in front instead.
 var proxies = app.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [];
-if (proxies.Length > 0)
+var hops = app.Configuration.GetValue<int>("ReverseProxy:Hops");
+if (proxies.Length > 0 || hops > 0)
 {
     var forwarded = new ForwardedHeadersOptions
     {
         ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
     };
+    if (hops > 0)
+    {
+        forwarded.ForwardLimit = hops;
+        forwarded.KnownProxies.Clear();
+        forwarded.KnownIPNetworks.Clear();
+    }
+
     foreach (var proxy in proxies)
     {
         forwarded.KnownProxies.Add(IPAddress.Parse(proxy));
