@@ -18,6 +18,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Session> Sessions => Set<Session>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<ApiMonitor> Monitors => Set<ApiMonitor>();
+    public DbSet<MonitorRun> Runs => Set<MonitorRun>();
+    public DbSet<AlertDelivery> Deliveries => Set<AlertDelivery>();
+
+    public async Task<Guid?> ClaimRunAsync(DateTimeOffset now, DateTimeOffset leaseUntil, CancellationToken cancellationToken)
+    {
+        var claimed = await Database.SqlQuery<Guid>($"""
+            UPDATE monitor_runs SET status = 'Running', started_at = {now}, lease_until = {leaseUntil}
+            WHERE id = (SELECT id FROM monitor_runs WHERE status = 'Queued'
+                        ORDER BY queued_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+            RETURNING id
+            """).ToListAsync(cancellationToken);
+        return claimed.Count == 0 ? null : claimed[0];
+    }
 
     public async Task<T> InTransactionAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken)
     {
@@ -138,6 +152,34 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             audit.HasIndex(a => new { a.UserId, a.Id });
         });
 
+        builder.Entity<ApiMonitor>(monitor =>
+        {
+            monitor.ToTable("monitors");
+            monitor.Property(m => m.Id).ValueGeneratedNever();
+            monitor.Property(m => m.Name).HasMaxLength(Limits.Name);
+            monitor.HasIndex(m => new { m.WorkspaceId, m.Name });
+            monitor.HasIndex(m => m.NextRunAt).HasFilter("NOT paused");
+            monitor.HasOne<Workspace>().WithMany().HasForeignKey(m => m.WorkspaceId);
+        });
+
+        builder.Entity<MonitorRun>(run =>
+        {
+            run.ToTable("monitor_runs");
+            run.Property(r => r.Id).ValueGeneratedNever();
+            run.HasIndex(r => new { r.MonitorId, r.Id });
+            run.HasIndex(r => new { r.Status, r.QueuedAt });
+            run.HasOne<ApiMonitor>().WithMany().HasForeignKey(r => r.MonitorId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AlertDelivery>(delivery =>
+        {
+            delivery.ToTable("alert_deliveries");
+            delivery.Property(d => d.Id).ValueGeneratedNever();
+            delivery.HasIndex(d => new { d.MonitorId, d.Id });
+            delivery.HasIndex(d => d.NextAttemptAt).HasFilter("next_attempt_at IS NOT NULL");
+            delivery.HasOne<ApiMonitor>().WithMany().HasForeignKey(d => d.MonitorId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         UseSnakeCase(builder);
     }
 
@@ -145,6 +187,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     {
         configuration.Properties<WorkspaceRole>().HaveConversion<string>().HaveMaxLength(16);
         configuration.Properties<SyncKind>().HaveConversion<string>().HaveMaxLength(16);
+        configuration.Properties<MonitorKind>().HaveConversion<string>().HaveMaxLength(16);
+        configuration.Properties<MonitorState>().HaveConversion<string>().HaveMaxLength(16);
+        configuration.Properties<RunStatus>().HaveConversion<string>().HaveMaxLength(16);
+        configuration.Properties<RunTrigger>().HaveConversion<string>().HaveMaxLength(16);
+        configuration.Properties<AlertKind>().HaveConversion<string>().HaveMaxLength(16);
     }
 
     /// <summary>Column names as PostgreSQL expects them, so hand-written SQL needs no quoting.</summary>

@@ -16,6 +16,7 @@ public enum Permission
     ManageMembers,
     ManageWorkspace,
     ViewAudit,
+    ManageMonitors,
 }
 
 /// <summary>The one place that says which role may do what.</summary>
@@ -26,8 +27,12 @@ public static class Permissions
         {
             WorkspaceRole.Owner => Enum.GetValues<Permission>(),
             WorkspaceRole.Editor when editorsManageEnvironments =>
-                [Permission.ViewWorkspace, Permission.ManageCollections, Permission.ManageEnvironments],
-            WorkspaceRole.Editor => [Permission.ViewWorkspace, Permission.ManageCollections],
+                [
+                    Permission.ViewWorkspace, Permission.ManageCollections, Permission.ManageEnvironments,
+                    Permission.ManageMonitors,
+                ],
+            WorkspaceRole.Editor =>
+                [Permission.ViewWorkspace, Permission.ManageCollections, Permission.ManageMonitors],
             _ => [Permission.ViewWorkspace],
         };
 }

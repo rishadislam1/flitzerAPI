@@ -148,7 +148,7 @@ public class TestUser(ApiFactory factory, Guid id, string email, HttpClient clie
 
 public static class Http
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
