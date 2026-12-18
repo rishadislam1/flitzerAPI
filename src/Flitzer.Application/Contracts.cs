@@ -92,8 +92,11 @@ public record InviteRequest(
 
 public record InvitationResponse(Guid Id, string Email, WorkspaceRole Role, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
 
-/// <summary>The token appears here once. The inviter passes it on; only the invited address can use it.</summary>
-public record CreatedInvitationResponse(InvitationResponse Invitation, string Token);
+/// <summary>
+/// The token appears here once, and only the invited address can use it. When EmailSent is false
+/// the inviter passes it on.
+/// </summary>
+public record CreatedInvitationResponse(InvitationResponse Invitation, string Token, bool EmailSent);
 
 public record AcceptInvitationRequest([Required, StringLength(Limits.Token)] string Token);
 

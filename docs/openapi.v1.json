@@ -2801,7 +2801,8 @@
       "CreatedInvitationResponse": {
         "required": [
           "invitation",
-          "token"
+          "token",
+          "emailSent"
         ],
         "type": "object",
         "properties": {
@@ -2810,6 +2811,9 @@
           },
           "token": {
             "type": "string"
+          },
+          "emailSent": {
+            "type": "boolean"
           }
         }
       },

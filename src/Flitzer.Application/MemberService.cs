@@ -1,5 +1,6 @@
 using Flitzer.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Flitzer.Application;
 
@@ -7,7 +8,13 @@ namespace Flitzer.Application;
 /// Members and invitations. Every change to seats runs in a transaction that first locks the
 /// workspace; the database allows only seats 1 to 5, so a sixth member cannot exist either way.
 /// </summary>
-public class MemberService(IAppDb db, WorkspaceAccess access, Audit audit, TimeProvider clock)
+public class MemberService(
+    IAppDb db,
+    WorkspaceAccess access,
+    Audit audit,
+    TimeProvider clock,
+    IEmailSender email,
+    ILogger<MemberService> log)
 {
     public async Task<List<MemberResponse>> ListAsync(Guid userId, Guid workspaceId, CancellationToken ct)
     {
@@ -91,9 +98,11 @@ public class MemberService(IAppDb db, WorkspaceAccess access, Audit audit, TimeP
             throw new InvalidInputException("invalid_role", "Invite someone as an editor or a viewer.");
         }
 
-        var email = request.Email.Trim().ToUpperInvariant();
+        var address = request.Email.Trim();
+        var normalized = address.ToUpperInvariant();
         var token = Secrets.NewToken();
         Invitation invitation = null!;
+        var workspaceName = "";
 
         await LockedAsync(workspaceId, async () =>
         {
@@ -101,13 +110,13 @@ public class MemberService(IAppDb db, WorkspaceAccess access, Audit audit, TimeP
             var now = clock.GetUtcNow();
             if (await (from seat in db.Seats
                        join user in db.Users on seat.UserId equals (Guid?)user.Id
-                       where seat.WorkspaceId == workspaceId && user.NormalizedEmail == email
+                       where seat.WorkspaceId == workspaceId && user.NormalizedEmail == normalized
                        select seat).AnyAsync(ct))
             {
                 throw new ConflictException("already_member", "That person is already a member.");
             }
 
-            await ReleaseAsync(workspaceId, email, now, ct);
+            await ReleaseAsync(workspaceId, normalized, now, ct);
             var taken = await db.Seats.Where(s => s.WorkspaceId == workspaceId).Select(s => s.SeatNo).ToListAsync(ct);
             var free = Seats.FirstFree(taken) ?? throw new ConflictException("workspace_full",
                 $"A workspace has at most {Seats.Limit} members, counting pending invitations.");
@@ -115,7 +124,7 @@ public class MemberService(IAppDb db, WorkspaceAccess access, Audit audit, TimeP
             invitation = new Invitation
             {
                 WorkspaceId = workspaceId,
-                Email = email,
+                Email = normalized,
                 Role = role,
                 TokenHash = Secrets.Hash(token),
                 InvitedBy = userId,
@@ -132,9 +141,39 @@ public class MemberService(IAppDb db, WorkspaceAccess access, Audit audit, TimeP
                 CreatedAt = now,
             });
             audit.Add("invitation.created", userId, workspaceId, invitation.Id);
+            workspaceName = membership.Workspace.Name;
         }, ct);
 
-        return new CreatedInvitationResponse(Response(invitation), token);
+        var sent = await SendInvitationAsync(userId, address, workspaceName, token, invitation.ExpiresAt);
+        return new CreatedInvitationResponse(Response(invitation), token, sent);
+    }
+
+    /// <summary>
+    /// The invitation stands whether or not this works: the inviter also has the code. It is not tied
+    /// to the request, so closing the app does not stop it.
+    /// </summary>
+    private async Task<bool> SendInvitationAsync(
+        Guid inviterId, string address, string workspace, string token, DateTimeOffset expires)
+    {
+        if (!email.Available)
+        {
+            return false;
+        }
+
+        try
+        {
+            var inviter = await db.Users.Where(u => u.Id == inviterId).Select(u => u.DisplayName).SingleAsync();
+            var mail = InvitationMail.Write(inviter, workspace, address, token, expires);
+            await email.SendAsync(address, mail.Subject, mail.Body, CancellationToken.None);
+            return true;
+        }
+#pragma warning disable CA1031 // Any failure of the mail service must leave the invitation in place.
+        catch (Exception error)
+#pragma warning restore CA1031
+        {
+            log.LogWarning("An invitation email could not be sent: {Reason}", error.Message);
+            return false;
+        }
     }
 
     public Task RevokeAsync(Guid userId, Guid workspaceId, Guid invitationId, CancellationToken ct) =>

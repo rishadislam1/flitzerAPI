@@ -65,7 +65,12 @@ Limits below were read from third-party summaries and Neon's FAQ in December 202
 ### What free hosting does not give you
 
 - **Cloud monitoring** needs the separate worker (`apps/runner` in the desktop repository), which this guide does not deploy.
-- **Email** (monitor alerts) needs SMTP settings.
+- **Email** (invitations and monitor alerts): Render's free services block the SMTP ports, so use Brevo's HTTPS API:
+  1. Create a free account at [brevo.com](https://www.brevo.com).
+  2. Under **Senders, domains & dedicated IPs**, add your sender address and confirm the code Brevo emails to it. A domain of your own gets better delivery than a free mail address.
+  3. Under **SMTP & API → API keys**, create a key. Put it only in Render.
+  4. In Render, set `Email__BrevoApiKey` to the key and `Email__From` to the verified sender, then save and redeploy.
+  5. If Brevo refuses the server with status 401 in the log, turn off blocking of unknown IP addresses under **Security → Authorised IPs**: Render's addresses change.
 - **Always on:** use a paid instance, or a virtual machine running `compose.yml` behind an HTTPS proxy.
 
 ## C. Sign in with Google

@@ -4,7 +4,10 @@ using Flitzer.Application;
 
 namespace Flitzer.Infrastructure;
 
-/// <summary>The "Email" configuration section. Without a host and a sender no email is sent.</summary>
+/// <summary>
+/// The "Email" configuration section. It needs a sender and either a Brevo API key or an SMTP host;
+/// without them no email is sent.
+/// </summary>
 public class EmailOptions
 {
     public string? Host { get; set; }
@@ -12,6 +15,9 @@ public class EmailOptions
     public string? Username { get; set; }
     public string? Password { get; set; }
     public string? From { get; set; }
+
+    /// <summary>Sends over HTTPS through Brevo, for hosts that block the SMTP ports. Used before SMTP.</summary>
+    public string? BrevoApiKey { get; set; }
 
     /// <summary>STARTTLS. Turn off only for a relay on the same private network.</summary>
     public bool UseTls { get; set; } = true;

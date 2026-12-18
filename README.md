@@ -156,7 +156,8 @@ This server never calls the monitored API. Due runs are queued in PostgreSQL by 
 |---|---|
 | `Monitoring__RunnerKey` | 32 or more random characters, also given to workers. Without it no worker can connect |
 | `Monitoring__SecretKeys__v1`, `Monitoring__SecretKeyVersion=v1` | 32 random bytes in base64 (`openssl rand -base64 32`), for monitor secrets. Keep old versions to read old values; losing a key loses the secrets |
-| `Email__Host`, `Email__Port` (587), `Email__Username`, `Email__Password`, `Email__From` | SMTP for alerts. Without it alerts are only recorded |
+| `Email__Host`, `Email__Port` (587), `Email__Username`, `Email__Password`, `Email__From` | SMTP for invitations and alerts. Without email, invitation codes are passed on by hand and alerts are only recorded |
+| `Email__BrevoApiKey`, `Email__From` | Sends over HTTPS through Brevo instead of SMTP. `Email__From` must be a sender verified there |
 | `Monitoring__MinIntervalMinutes` (5), `MaxMonitorsPerWorkspace` (25), `MaxRequestsPerRun` (100) | Limits, shown to users |
 | `Monitoring__RequestTimeoutSeconds` (30), `RunTimeoutSeconds` (300), `MaxResponseBytes` (5 MB) | Limits on one run |
 | `Monitoring__RetentionDays` (30), `MaxRunsPerMonitor` (10000), `AlertRepeatMinutes` (15) | History and alert spacing |

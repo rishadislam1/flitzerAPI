@@ -67,7 +67,18 @@ public static class DependencyInjection
         services.AddSingleton(provider =>
             provider.GetRequiredService<IConfiguration>().GetSection("Email").Get<EmailOptions>() ?? new EmailOptions());
         services.AddSingleton<ISecretBox, SecretBox>();
-        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddSingleton<IEmailSender>(provider =>
+        {
+            var email = provider.GetRequiredService<EmailOptions>();
+            return string.IsNullOrWhiteSpace(email.BrevoApiKey)
+                ? new SmtpEmailSender(email)
+                : new BrevoEmailSender(email, new HttpClient(new SocketsHttpHandler
+                {
+                    PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+                    AllowAutoRedirect = false,
+                })
+                { Timeout = TimeSpan.FromSeconds(15) });
+        });
         services.AddSingleton<WorkerPresence>();
         services.AddScoped<MonitorService>();
         services.AddScoped<RunQueue>();
